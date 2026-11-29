@@ -3,6 +3,7 @@ add_library(common STATIC
     src/crc.c 
     src/ring_buffer.c 
     src/timer.c
+    src/byte_utils.c
 )
 
 target_include_directories(common PUBLIC

@@ -1,5 +1,5 @@
-#ifndef BOOTLOADER_JUMP_H
-#define BOOTLOADER_JUMP_H
+#ifndef APP_JUMP_H
+#define APP_JUMP_H
 
 #include <stdbool.h>
 
@@ -8,7 +8,8 @@
  * 
  * @return false if the application is invalid
  *          Does not return if the jump succeeds.
- */
-bool bootloader_jump_to_application(void);
+*/
+bool app_jump_to_application(void);
+bool app_is_valid(void);
 
-#endif /* BOOTLOADER_JUMP_H */
+#endif /* APP_JUMP_H */

@@ -36,8 +36,8 @@
 #define BOOTLOADER_FIRST_PAGE          0UL
 #define BOOTLOADER_LAST_PAGE           15UL
 #define APPLICATION_FIRST_PAGE         16UL
-#define APPLICATION LAST_PAGE          511UL
-
+#define APPLICATION_LAST_PAGE          511UL
+#define BOOTLOADER_VERSION             0x0100U
 /* Vector Table */
 #define APPLICATION_VT_OFFSET          (BOOTLOADER_SIZE)
 

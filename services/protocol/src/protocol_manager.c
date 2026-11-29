@@ -1,4 +1,5 @@
 #include "protocol_manager.h"
+#include "app_jump.h"
 
 #include <string.h>
 
@@ -25,31 +26,31 @@ static bool protocol_packet_equal(const packet_t *a, const packet_t *b)
     return (memcmp(a->data, b->data, a->length) == 0);
 }
 
-static status_t protocol_fill_packet(packet_t *packet, uint8_t sequence, protocol_result_t result)
-{
-    if (!packet) return STATUS_INVALID_ARGUMENT;
-
-    packet->sequence_number = sequence;
-    packet->command = (result == PROTOCOL_RESULT_OK) ? PACKET_CMD_ACK : PACKET_CMD_NACK;
-    packet->length = 1U;
-    packet->data[0] = (uint8_t)result;
-
-    return STATUS_OK;
-}
 
 /* Encode and transmit an ACK or NACK */
-static status_t protocol_send_response(protocol_manager_t *manager, uint8_t sequence, protocol_result_t result, bool cache_response)
+static status_t protocol_send_response(protocol_manager_t *manager, 
+                packet_t *response,
+                uint8_t sequence, protocol_result_t result,
+                bool cache_response)
 {
-    packet_t response = {0};
-
     uint8_t encoded[PACKET_MAX_SIZE];
     size_t encoded_length = 0U;
 
-    if (protocol_fill_packet(&response, sequence, result) != STATUS_OK) {
-        return STATUS_ERROR;
+    if (!manager || !response) {
+        return STATUS_INVALID_ARGUMENT;
     }
 
-    if (packet_encode(&response, encoded, sizeof(encoded), &encoded_length) != PKT_STATUS_OK){
+    response->sequence_number = sequence;
+    if (result == PROTOCOL_RESULT_OK) {
+        response->command = PACKET_CMD_ACK;
+    }
+    else {
+        response->command = PACKET_CMD_NACK;
+        response->length = 1U;
+        response->data[0] = (uint8_t)result;
+    }
+
+    if (packet_encode(response, encoded, sizeof(encoded), &encoded_length) != PKT_STATUS_OK){
         return STATUS_ERROR;
     }
 
@@ -82,11 +83,12 @@ static status_t protocol_resend_last_response(protocol_manager_t *manager)
 static status_t protocol_handle_packet(protocol_manager_t *manager, const packet_t *packet)
 {
     protocol_result_t result;
+    packet_t response = {0};
+    status_t status;
 
-    if ((manager == NULL) || (packet == NULL)) {
+    if (!manager || !packet) {
         return STATUS_INVALID_ARGUMENT;
     }
-
     /*
      * Case 1: Same sequence as the previous request.
      */
@@ -103,7 +105,7 @@ static status_t protocol_handle_packet(protocol_manager_t *manager, const packet
         /*
          * Same sequence, different request.
          */
-        return protocol_send_response(manager, packet->sequence_number,
+        return protocol_send_response(manager, &response, packet->sequence_number,
                     PROTOCOL_RESULT_INVALID_SEQUENCE,false);
     }
 
@@ -114,7 +116,7 @@ static status_t protocol_handle_packet(protocol_manager_t *manager, const packet
         uint8_t expected_sequence = (uint8_t)(manager->last_sequence + 1U);
 
         if (packet->sequence_number != expected_sequence) {
-            return protocol_send_response(manager,packet->sequence_number,
+            return protocol_send_response(manager, &response, packet->sequence_number,
                 PROTOCOL_RESULT_INVALID_SEQUENCE,false);
         }
     }
@@ -122,7 +124,7 @@ static status_t protocol_handle_packet(protocol_manager_t *manager, const packet
     /*
      * Case 3: Execute the new request.
      */
-    result = manager->command_handler(packet,manager->context);
+    result = manager->command_handler(packet, &response, manager->context);
 
     manager->last_request = *packet;
     manager->last_sequence = packet->sequence_number;
@@ -131,7 +133,17 @@ static status_t protocol_handle_packet(protocol_manager_t *manager, const packet
     /*
      * Case 4: Respond to the sender.
      */
-    return protocol_send_response(manager, packet->sequence_number,  result, true);
+    status =  protocol_send_response(manager, &response, packet->sequence_number,  result, true);
+    if (status != STATUS_OK) {
+        return status;
+    }
+
+    if ((packet->command == PACKET_CMD_RESET) && (result == PROTOCOL_RESULT_OK)) {
+        app_jump_to_application();
+    }
+
+    return STATUS_OK;
+
 }
 
 

@@ -742,9 +742,13 @@ status_t uart_send_string(uart_id_t uart_id, const char *str)
 status_t uart_send_buffer(uart_id_t uart_id, const uint8_t *buffer, uint32_t buffer_size)
 {
     status_t status = STATUS_OK;
+    USART_TypeDef *uart;
+
     if (!uart_is_valid(uart_id) || !buffer || (buffer_size == 0U)) {
         return STATUS_INVALID_ARGUMENT;
     }
+
+    uart = uart_get_instance(uart_id);
 
     for (uint32_t i = 0; i < buffer_size; i++)
     {
@@ -752,6 +756,11 @@ status_t uart_send_buffer(uart_id_t uart_id, const uint8_t *buffer, uint32_t buf
         if (status != STATUS_OK) {
             return status;
         }
+    }
+
+    // Wait until the last byte is transmitted
+    while ((uart->ISR & USART_ISR_TC) == 0U) {
+
     }
 
     return STATUS_OK;

@@ -3,10 +3,12 @@ add_library(protocol STATIC
     src/packet.c 
     src/packet_parser.c
     src/protocol_manager.c
+
 )
 
 target_include_directories(protocol PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/bootloader/include
 )
 
 target_link_libraries(protocol PUBLIC

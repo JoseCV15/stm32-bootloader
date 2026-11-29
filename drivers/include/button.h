@@ -39,7 +39,6 @@ typedef enum {
 * @param active_low true if button pressed when GPIO = low and viseversa
 * @param state Actual state of the button after reading
 * @param previous_state Previous state
-* @param last_change_tick Change in the signal detected used for debounce
 */
 typedef struct {
     gpio_port_t port;

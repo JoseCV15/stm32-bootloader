@@ -16,16 +16,18 @@ typedef struct {
 
 typedef enum {
     PROTOCOL_RESULT_OK = 0x00U,
-    PROTOCOL_RESULT_UNKNOWN_COMMAND = 0x01U,
-    PROTOCOL_RESULT_INVALID_ARGUMENT = 0x02U,
-    PROTOCOL_RESULT_FLASH_ERROR = 0x03U,
-    PROTOCOL_RESULT_OPERATION_NOT_ALLOWED = 0x04U,
-    PROTOCOL_RESULT_NOT_IMPLEMENTED = 0x05U,
-    PROTOCOL_RESULT_INVALID_SEQUENCE = 0x06U
+    PROTOCOL_RESULT_UNKNOWN_COMMAND,
+    PROTOCOL_RESULT_INVALID_ARGUMENT,
+    PROTOCOL_RESULT_INVALID_LENGTH,
+    PROTOCOL_RESULT_FLASH_ERROR,
+    PROTOCOL_RESULT_OPERATION_NOT_ALLOWED,
+    PROTOCOL_RESULT_NOT_IMPLEMENTED,
+    PROTOCOL_RESULT_INVALID_SEQUENCE
 } protocol_result_t;
 
-
-typedef protocol_result_t (*protocol_command_handler_t)(const packet_t *packet,void *context);
+typedef protocol_result_t (*protocol_command_handler_t)(
+    const packet_t *request, packet_t *response, void *context
+);
 
 
 typedef struct {

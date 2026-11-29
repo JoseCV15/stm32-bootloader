@@ -10,8 +10,7 @@ set(PLATFORM_DIR ${PROJECT_ROOT}/platform/stm32l476)
 add_executable(bootloader.elf
     ${PLATFORM_DIR}/startup/bootloader_sttp.c
     src/main.c
-    src/bootloader_validation.c
-    src/bootloader_jump.c
+    src/app_jump.c
 )
 
 # Include directories

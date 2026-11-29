@@ -36,6 +36,7 @@ static void packet_parser_resync(packet_parser_t *parser, uint8_t byte)
     }
 }
 
+
 // Public functions
 status_t packet_parser_init(packet_parser_t *parser)
 {

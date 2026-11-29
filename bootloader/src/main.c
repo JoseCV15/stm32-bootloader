@@ -1,27 +1,26 @@
 #include <stdint.h>
-#include <stddef.h>
+#include <stdbool.h>
 
-//#include "stm32l476xx.h"
-#include "bootloader_jump.h"
-#include "bootloader_validation.h"
+#include "status.h"
+#include "button.h"
+#include "app_jump.h"
 #include "uart.h"
 #include "uart_transport.h"
 #include "firmware_update.h"
 
-volatile uint32_t debug_stage = 0U;
-volatile status_t debug_status = STATUS_OK;
-
-int main()
+static void bootloader_error_handler(void)
 {
-    //if (bootloader_application_is_valid()) {
-    //   bootloader_jump_to_application();
-    //}
+    while (1) {
+    }
+}
 
-    debug_stage = 1U;
-    debug_status = uart_init();
-    if (debug_status != STATUS_OK) {
-        debug_stage = 2U;
-        while(1){}
+static status_t bootloader_init(void)
+{
+    status_t status;
+
+    status = uart_init();
+    if (status != STATUS_OK) {
+        return status;
     }
 
     protocol_transport_t transport = {
@@ -29,24 +28,43 @@ int main()
         .receive = uart_transport_receive
     };
 
-    debug_stage = 3U;
+    return firmware_update_init(&transport);
+}
 
-    debug_status = firmware_update_init(&transport);
-    if(debug_status != STATUS_OK) {
-        debug_stage = 4U;
-        while(1){}
-    }
+static void bootloader_process(void)
+{
+    (void)firmware_update_process();
 
-    debug_stage = 5U;
+    if (firmware_update_reset_requested()) {
+        uart_deinit(UART_ID_2);
+        app_jump_to_application();
 
-    
-    while (1) {
-        debug_status = firmware_update_process();
-        if (debug_status != STATUS_OK) {
-            debug_stage = 6U;
+        while (1) {
         }
     }
-   
+}
 
-    return 0;
+int main(void)
+{
+    status_t status;
+
+    status = button_init(BUTTON_USER);
+    if (status != STATUS_OK) {
+        bootloader_error_handler();
+    }
+
+    if (button_is_pressed(BUTTON_USER) == 0U) {
+        if (app_is_valid()) {
+            app_jump_to_application();
+        }
+    }
+
+    status = bootloader_init();
+    if (status != STATUS_OK) {
+        bootloader_error_handler();
+    }
+
+    while (1) {
+        bootloader_process();
+    }
 }

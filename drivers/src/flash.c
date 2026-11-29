@@ -2,11 +2,11 @@
 #include "flash_config.h"
 #include "systick.h"
 #include "stm32l476xx.h"
+#include "byte_utils.h"
+
 #include <stdbool.h>
 #include <string.h>
 
-#define ALIGNED(address, byte)       (((address) + ((byte) - 1)) & ~((byte) - 1))
-#define IS_ALIGNED(address, byte)    (((address) % (byte)) == 0U)
 
 #define FLASH_KEY1         0x45670123
 #define FLASH_KEY2         0xCDEF89AB
@@ -252,6 +252,7 @@ status_t flash_write(uint32_t address, const uint8_t *data, uint32_t length)
     // Buffer to save data in RAM before writing to flash
     uint8_t write_buffer[FLASH_WRITE_SIZE];
     uint32_t offset = 0U;
+    uint64_t padded_length;
 
     if (!data || (length == 0U)) {
         return STATUS_INVALID_ARGUMENT;
@@ -262,7 +263,7 @@ status_t flash_write(uint32_t address, const uint8_t *data, uint32_t length)
     }
 
     // Number of bytes actually programmed
-    uint64_t padded_length = IS_ALIGNED((uint64_t)length, 8ULL);
+    padded_length = ALIGNED((uint64_t)length, 8ULL);
     if (padded_length > UINT32_MAX || !flash_is_application_address(address, (uint32_t)padded_length)) {
         return STATUS_INVALID_ARGUMENT;
     }
@@ -278,16 +279,12 @@ status_t flash_write(uint32_t address, const uint8_t *data, uint32_t length)
 
     while (offset < length) {
         uint32_t remaining = length - offset;
+        uint32_t bytes_to_cpy = (remaining >= 8U) ? 8U : remaining;
 
         memset(write_buffer, 0xFF, FLASH_WRITE_SIZE);
-        uint32_t bytes_to_cpy = (remaining >= 8U) ? 8U : remaining;
         memcpy(write_buffer, data + offset, bytes_to_cpy);
 
         status = flash_program_dword(address + offset, write_buffer);
-        if ((status == STATUS_BUSY) && (FLASH->SR & FLASH_SR_BSY) != 0U) {
-            return status;
-        }
-
         if (status != STATUS_OK) {
             break;
         }
