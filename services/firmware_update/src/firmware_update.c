@@ -3,6 +3,8 @@
 #include "flash_config.h"
 #include "flash.h"
 #include "crc.h"
+#include "boot_state.h"
+
 #include "stm32l476xx.h"
 
 static protocol_manager_t update_protocol;
@@ -44,14 +46,19 @@ static protocol_result_t firmware_get_info(const packet_t *request, packet_t *re
 static protocol_result_t firmware_erase(const packet_t *request, packet_t *response)
 {
     uint32_t firmware_length, n_pages, page;
+    status_t update_start;
 
     if (!request || !response) {
         return PROTOCOL_RESULT_INVALID_ARGUMENT;
     }
 
     if (request->length != 4U) {
-        return PROTOCOL_RESULT_INVALID_ARGUMENT;
+        return PROTOCOL_RESULT_INVALID_LENGTH;
     }
+
+    //if (request->length > APPLICATION_MAX_SIZE) {
+     //   return PROTOCOL_RESULT_INVALID_LENGTH;
+    //}
 
     firmware_verified = false;
     firmware_length = byte_read_le32(request->data);
@@ -59,8 +66,13 @@ static protocol_result_t firmware_erase(const packet_t *request, packet_t *respo
     if(!flash_is_application_address(APPLICATION_START_ADDRESS, firmware_length)){
         return PROTOCOL_RESULT_INVALID_ARGUMENT;
     }
-
     n_pages = (firmware_length + FLASH_PAGE_SIZE - 1U) / FLASH_PAGE_SIZE;
+
+    // Store firmware update in progress in flash
+    update_start = boot_state_set(BOOT_STATE_UPDATE_IN_PROGRESS);
+    if (update_start != STATUS_OK) {
+        return PROTOCOL_RESULT_FLASH_ERROR;
+    }
 
     for(uint32_t i = 0; i < n_pages; i++) {
         page = APPLICATION_FIRST_PAGE + i;
@@ -143,6 +155,7 @@ static protocol_result_t firmware_write(const packet_t *request, packet_t *respo
 static protocol_result_t firmware_verify(const packet_t *request, packet_t *response)
 {
     uint32_t crc, calc_crc;
+    status_t update_status;
 
     if (!request || !response) {
         return PROTOCOL_RESULT_INVALID_ARGUMENT;
@@ -164,6 +177,12 @@ static protocol_result_t firmware_verify(const packet_t *request, packet_t *resp
     calc_crc = firmware_calculate_crc_from_flash(APPLICATION_START_ADDRESS, pending_firmware_length);
 
     if (crc != calc_crc) {
+        return PROTOCOL_RESULT_FLASH_ERROR;
+    }
+
+    // Store firmware update in flash
+    update_status = boot_state_set(BOOT_STATE_UPDATE_COMPLETED);
+    if (update_status != STATUS_OK) {
         return PROTOCOL_RESULT_FLASH_ERROR;
     }
 

@@ -37,13 +37,18 @@ status_t flash_wait_for_operation(void);
 
 
 /**
- * @brief Erase on flash page. 
+ * @brief Erase flash related to application page. 
  * Protects the bootloader memory region and locks the controller after successul erasing.
- * IMPORTANT: Only application pages (16 - 511) can be erased.
- * @param page Page Number (0 - 511)
+ * IMPORTANT: Only application pages can be erased.
+ * @param page Page Number
  * @return STATUS_OK on success, or other error codes in case it fail
  */
 status_t flash_erase_page(uint32_t page);
+
+/**
+ * @brief Erase flash page related to metada area
+ */
+status_t flash_erase_metadata_page(void);
 
 /**
  * @brief Program one 64-bit double word into flash
@@ -75,6 +80,8 @@ status_t flash_read(uint32_t address, uint8_t *buffer, uint32_t length);
  * @param data - Pointer to data read
  */
 status_t flash_read_dword(uint32_t address, uint64_t *data);
+
+bool flash_is_metadata_address(uint32_t address, uint32_t length);
 
 
 #endif

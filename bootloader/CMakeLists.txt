@@ -11,6 +11,7 @@ add_executable(bootloader.elf
     ${PLATFORM_DIR}/startup/bootloader_sttp.c
     src/main.c
     src/app_jump.c
+    src/boot_state.c
 )
 
 # Include directories

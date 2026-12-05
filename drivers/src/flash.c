@@ -82,6 +82,61 @@ static status_t flash_program_dword(uint32_t address, const uint8_t *data)
     return STATUS_OK;
 }
 
+/* Performs flash page erase */
+static status_t flash_erase_page_internal(uint32_t page)
+{
+    status_t status;
+    uint32_t page_in_bank;
+
+    // Wait for any previous operation
+    status = flash_wait_for_operation();
+    if (status != STATUS_OK) {
+        return status;
+    }
+
+    // Unlock the controller
+    status = flash_unlock();
+    if (status != STATUS_OK) {
+        return status;
+    }
+
+    // Clear errors from previous operation
+    flash_clear_status_flags();
+
+    page_in_bank = page % 256U;
+
+    FLASH->CR &= ~(FLASH_CR_PNB | FLASH_CR_BKER |
+                    FLASH_CR_PER | FLASH_CR_PG);
+
+    // Enable page erase mode
+    FLASH->CR |= FLASH_CR_PER;
+
+    // Select page inside the bank
+    FLASH->CR |= (page_in_bank << FLASH_CR_PNB_Pos);
+    // Select Bank 2 (256 -511)
+    if (page >= 256U) {
+        FLASH->CR |= FLASH_CR_BKER;
+    }
+
+    // Start the erase and wait for operation
+    FLASH->CR |= FLASH_CR_STRT;
+
+    status = flash_wait_for_operation();
+    if (status == STATUS_OK) {
+        if (flash_check_errors()) {
+            status = STATUS_ERROR;
+        }
+    }
+
+    // Disable page erase mode
+    FLASH->CR &= ~FLASH_CR_PER;
+    
+    flash_clear_status_flags();
+    flash_lock();
+
+    return status;
+}
+
 
 bool flash_is_valid_address(uint32_t address, uint32_t length)
 {
@@ -145,61 +200,16 @@ status_t flash_wait_for_operation(void)
 
 status_t flash_erase_page(uint32_t page)
 {
-    status_t status;
-    uint32_t page_in_bank;
-
-    // Validate page number and protect bootloader region
-    if ((page >= FLASH_PAGE_COUNT) || (page < APPLICATION_FIRST_PAGE)){
+    if ((page > APPLICATION_LAST_PAGE) || (page < APPLICATION_FIRST_PAGE)){
         return STATUS_INVALID_ARGUMENT;
     }
 
-    // Wait for any previous operation
-    status = flash_wait_for_operation();
-    if (status != STATUS_OK) {
-        return status;
-    }
+    return flash_erase_page_internal(page);
+}
 
-    // Unlock the controller
-    status = flash_unlock();
-    if (status != STATUS_OK) {
-        return status;
-    }
-
-    // Clear errors from previous operation
-    flash_clear_status_flags();
-
-    page_in_bank = page % 256U;
-
-    FLASH->CR &= ~(FLASH_CR_PNB | FLASH_CR_BKER |
-                    FLASH_CR_PER | FLASH_CR_PG);
-
-    // Enable page erase mode
-    FLASH->CR |= FLASH_CR_PER;
-
-    // Select page inside the bank
-    FLASH->CR |= (page_in_bank << FLASH_CR_PNB_Pos);
-    // Select Bank 2 (256 -511)
-    if (page >= 256U) {
-        FLASH->CR |= FLASH_CR_BKER;
-    }
-
-    // Start the erase and wait for operation
-    FLASH->CR |= FLASH_CR_STRT;
-    status = flash_wait_for_operation();
-    if (status != STATUS_OK) {
-        return status;
-    }
-
-    if (flash_check_errors()) {
-        status = STATUS_ERROR;
-    }
-    // Disable page erase mode
-    FLASH->CR &= ~FLASH_CR_PER;
-    
-    flash_clear_status_flags();
-    flash_lock();
-
-    return status;
+status_t flash_erase_metadata_page(void)
+{
+    return flash_erase_page_internal(UPDATE_METADATA_PAGE);
 }
 
 
@@ -246,6 +256,19 @@ status_t flash_write_dword(uint32_t address, const uint8_t *data)
 }
 
 
+bool flash_is_metadata_address(uint32_t address, uint32_t length)
+{
+    uint64_t end_address = (uint64_t)address + (uint64_t)length;
+    uint64_t metadata_end = (uint64_t)UPDATE_METADATA_ADDRESS + UPDATE_METADATA_SIZE;
+
+    if (length == 0U) return false;
+    if (address < UPDATE_METADATA_ADDRESS) return false;
+    if (end_address > metadata_end) return false;
+
+    return true;
+}
+
+
 status_t flash_write(uint32_t address, const uint8_t *data, uint32_t length)
 {
     status_t status;
@@ -264,9 +287,15 @@ status_t flash_write(uint32_t address, const uint8_t *data, uint32_t length)
 
     // Number of bytes actually programmed
     padded_length = ALIGNED((uint64_t)length, 8ULL);
-    if (padded_length > UINT32_MAX || !flash_is_application_address(address, (uint32_t)padded_length)) {
+    if (padded_length > UINT32_MAX) {
         return STATUS_INVALID_ARGUMENT;
     }
+
+    if (!flash_is_application_address(address, (uint32_t)padded_length) && 
+        !flash_is_metadata_address(address, (uint32_t)padded_length)) {
+            return STATUS_INVALID_ARGUMENT;
+        }
+
     status = flash_wait_for_operation();
     if (status != STATUS_OK) {
         return status;
